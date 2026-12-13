@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dual N-Back 雙重工作記憶訓練</title>
+<style>
+:root{--bg:#10141c;--panel:#1a2130;--panel2:#232d42;--text:#e8ecf4;--muted:#9aa7bd;--accent:#ffb454;--accent2:#57c7ff;--good:#4ade80;--bad:#f87171;--border:#2e3a52}
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:1.5rem;margin:.2em 0 .1em}
+.sub{color:var(--muted);margin:0 0 14px;font-size:.95rem}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{font-size:.92rem;color:var(--muted)}
+select,input[type=range]{accent-color:var(--accent)}
+select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:1rem}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 16px;font-size:1rem;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.98)}
+button.primary{background:var(--accent);color:#1a1206;border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:340px;margin:14px auto}
+.cell{aspect-ratio:1;background:var(--panel2);border:2px solid var(--border);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;color:transparent;transition:background .08s}
+.cell.on{background:var(--accent2);border-color:var(--accent2);color:#06222f}
+.cell.center{background:transparent;border-style:dashed;color:var(--muted);font-size:1rem;font-weight:400}
+.letterbox{text-align:center;font-size:2.6rem;font-weight:800;min-height:3.4rem;letter-spacing:.1em}
+.letterbox small{display:block;font-size:.85rem;font-weight:400;color:var(--muted);letter-spacing:0}
+.matchbtns{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:480px;margin:10px auto}
+.matchbtns button{padding:20px 8px;font-size:1.15rem;font-weight:700;border-radius:14px}
+.matchbtns button .key{display:block;font-size:.8rem;font-weight:400;color:var(--muted)}
+#btnPos.pressed{background:var(--accent);color:#1a1206}
+#btnLet.pressed{background:var(--accent2);color:#06222f}
+#btnPos.hit{outline:3px solid var(--good)}#btnPos.fa{outline:3px solid var(--bad)}
+#btnLet.hit{outline:3px solid var(--good)}#btnLet.fa{outline:3px solid var(--bad)}
+.progress{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:10px 0}
+.progress>div{height:100%;background:var(--accent);width:0;transition:width .2s}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:var(--panel2);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.35rem}
+.stat span{color:var(--muted);font-size:.82rem}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{border-bottom:1px solid var(--border);padding:6px 4px;text-align:center}
+th{color:var(--muted);font-weight:600}
+canvas#chart{width:100%;height:180px;display:block}
+.notice{background:#2a2113;border:1px solid #6b5320;border-radius:12px;padding:12px 14px;font-size:.92rem}
+footer{color:var(--muted);font-size:.85rem;margin-top:24px;border-top:1px solid var(--border);padding-top:12px}
+.hidden{display:none}
+.big-n{font-size:2rem;font-weight:800;color:var(--accent)}
+@media(max-width:480px){.matchbtns button{padding:24px 4px}.letterbox{font-size:2.2rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🧠 Dual N-Back 雙重工作記憶</h1>
+<p class="sub">同時追蹤「位置」與「字母」兩條序列：當目前刺激與 <b>n</b> 步之前相同時按下對應按鈕。</p>
+
+<div class="notice">⚠️ <b>先說清楚：</b>關於 n-back 訓練能否提升一般智力或日常認知能力（所謂「遷移效應」），科學證據<b>不一致且仍有爭議</b>——早期研究（如 Jaeggi 等人 2008 年）曾報告流體智力提升，但後續多項大型複製研究與統合分析未能穩定重現此效果。本站僅供娛樂與教育示範，<b>不宣稱任何醫療或認知增強功效</b>。</div>
+
+<div class="card" id="setupCard">
+<div class="row">
+<label>n 值
+<select id="selN">
+<option value="1">1-back</option><option value="2" selected>2-back</option>
+<option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option>
+</select></label>
+<label>速度
+<select id="selSpeed">
+<option value="3500">慢（3.5 秒/題）</option>
+<option value="2500" selected>標準（2.5 秒/題）</option>
+<option value="1800">快（1.8 秒/題）</option>
+</select></label>
+<label>字母呈現
+<select id="selAudio">
+<option value="tone" selected>音調＋顯示字母</option>
+<option value="speech">語音朗讀（需瀏覽器支援）</option>
+<option value="visual">僅顯示字母</option>
+<option value="toneonly">僅音調（不顯示）</option>
+</select></label>
+<label><input type="checkbox" id="chkAdaptive" checked> 自適應難度（≥80% 升 n，&lt;50% 降 n）</label>
+</div>
+<p style="color:var(--muted);font-size:.9rem">每回合 20 題計分題（另加前 n 題熱身不計分）。位置使用 3×3 方格的外圍 8 格（中央不使用，依經典範式）；字母取自 C H K L Q R S T。音調模式下每個字母對應一個固定音高，可用聽覺辨識。鍵盤：<b>A</b> = 位置符合，<b>L</b> = 字母符合。</p>
+<button class="primary" id="btnStart" style="font-size:1.15rem;padding:14px 28px">▶ 開始回合</button>
+<span id="setupMsg" style="color:var(--muted)"></span>
+</div>
+
+<div class="card hidden" id="gameCard">
+<div class="row" style="justify-content:space-between">
+<span>目前 <span class="big-n" id="curN">2</span>-back</span>
+<span id="trialInfo" style="color:var(--muted)">準備中…</span>
+<button id="btnStop">■ 中止</button>
+</div>
+<div class="progress"><div id="progBar"></div></div>
+<div class="grid" id="grid"></div>
+<div class="letterbox" id="letterBox">&nbsp;<small id="letterHint">字母</small></div>
+<div class="matchbtns">
+<button id="btnPos">📍 位置符合<span class="key">鍵盤 A</span></button>
+<button id="btnLet">🔤 字母符合<span class="key">鍵盤 L</span></button>
+</div>
+<p id="liveMsg" style="text-align:center;color:var(--muted);min-height:1.5em"></p>
+</div>
+
+<div class="card hidden" id="resultCard">
+<h2 style="margin-top:0">回合結果</h2>
+<div class="stats">
+<div class="stat"><b id="rAcc">–</b><span>整體正確率</span></div>
+<div class="stat"><b id="rPosAcc">–</b><span>位置正確率</span></div>
+<div class="stat"><b id="rLetAcc">–</b><span>字母正確率</span></div>
+<div class="stat"><b id="rNextN">–</b><span>下一回合 n</span></div>
+</div>
+<table style="margin-top:12px">
+<tr><th></th><th>命中</th><th>漏答</th><th>誤報</th><th>正確拒絕</th></tr>
+<tr><td>📍 位置</td><td id="rPosHit"></td><td id="rPosMiss"></td><td id="rPosFa"></td><td id="rPosCr"></td></tr>
+<tr><td>🔤 字母</td><td id="rLetHit"></td><td id="rLetMiss"></td><td id="rLetFa"></td><td id="rLetCr"></td></tr>
+</table>
+<p id="rAdvice" style="color:var(--muted)"></p>
+<button class="primary" id="btnAgain">再來一回合</button>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">📈 歷史紀錄</h2>
+<canvas id="chart" width="700" height="180"></canvas>
+<p id="histSummary" style="color:var(--muted)"></p>
+<div style="overflow-x:auto"><table id="histTable">
+<tr><th>時間</th><th>n</th><th>整體</th><th>位置</th><th>字母</th></tr>
+</table></div>
+<button id="btnClearHist">清除歷史</button>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">玩法說明</h2>
+<p>每個刺激同時呈現一個方格位置與一個字母。以 2-back 為例：若目前位置與<b>兩個刺激之前</b>的位置相同，按「位置符合」；字母同理，兩者獨立判斷，可以同時按、只按一個、或都不按。前 n 題因為還沒有可比較的對象，不計分。</p>
+<p>計分採訊號偵測分類：命中（該按有按）、漏答（該按沒按）、誤報（不該按卻按）、正確拒絕（不該按沒按）。正確率 =（命中＋正確拒絕）÷ 計分題數。目標刺激（真正符合）約佔每條通道三成。</p>
+</div>
+
+<footer>免責聲明：本站為教育與娛樂用途的工作記憶任務示範。n-back 訓練的認知遷移效果在學界仍有爭議、證據不一致；本站不提供醫療建議，不宣稱能提升智力、記憶力或治療任何疾病。紀錄僅儲存在你的瀏覽器（localStorage），不會上傳。</footer>
+</div>
+
+<script>
+"use strict";
+/* ================= core logic (pure, testable) ================= */
+var LETTERS=["C","H","K","L","Q","R","S","T"];
+/* 3x3 grid indices 0..8, center (4) excluded per classic paradigm */
+var POSITIONS=[0,1,2,3,5,6,7,8];
+var TARGET_RATE=0.3, SCORED_TRIALS=20;
+
+function mulberry32(seed){
+  var a=seed>>>0;
+  return function(){
+    a|=0;a=a+0x6D2B79F5|0;
+    var t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return((t^t>>>14)>>>0)/4294967296;
+  };
+}
+
+/* Generate a sequence of {pos, letter} (indices into POSITIONS / LETTERS).
+   For i>=n each channel independently becomes a target with prob
+   targetRate; non-targets are forced to differ from i-n so there are
+   no accidental matches. */
+function generateSequence(n,scoredTrials,rng,targetRate){
+  if(scoredTrials==null)scoredTrials=SCORED_TRIALS;
+  if(targetRate==null)targetRate=TARGET_RATE;
+  rng=rng||Math.random;
+  var total=n+scoredTrials,seq=[];
+  function pickDifferent(count,avoid){
+    var v;
+    do{v=Math.floor(rng()*count);}while(v===avoid);
+    return v;
+  }
+  for(var i=0;i<total;i++){
+    var pos,letter;
+    if(i<n){
+      pos=Math.floor(rng()*POSITIONS.length);
+      letter=Math.floor(rng()*LETTERS.length);
+    }else{
+      pos=(rng()<targetRate)?seq[i-n].pos:pickDifferent(POSITIONS.length,seq[i-n].pos);
+      letter=(rng()<targetRate)?seq[i-n].letter:pickDifferent(LETTERS.length,seq[i-n].letter);
+    }
+    seq.push({pos:pos,letter:letter});
+  }
+  return seq;
+}
+
+function isMatch(seq,i,n,channel){
+  if(i<n||i>=seq.length)return false;
+  return seq[i][channel]===seq[i-n][channel];
+}
+
+/* responses: array aligned with seq of {pos:bool, letter:bool}.
+   Trials i<n are warm-up and excluded from scoring. */
+function scoreChannel(seq,n,responses,channel){
+  var hits=0,misses=0,falseAlarms=0,correctRejections=0;
+  for(var i=n;i<seq.length;i++){
+    var target=isMatch(seq,i,n,channel);
+    var pressed=!!(responses[i]&&responses[i][channel]);
+    if(target&&pressed)hits++;
+    else if(target&&!pressed)misses++;
+    else if(!target&&pressed)falseAlarms++;
+    else correctRejections++;
+  }
+  var total=hits+misses+falseAlarms+correctRejections;
+  return{hits:hits,misses:misses,falseAlarms:falseAlarms,
+    correctRejections:correctRejections,total:total,
+    targets:hits+misses,
+    accuracy:total?(hits+correctRejections)/total:0};
+}
+function scoreSession(seq,n,responses){
+  var pos=scoreChannel(seq,n,responses,"pos");
+  var letter=scoreChannel(seq,n,responses,"letter");
+  var correct=pos.hits+pos.correctRejections+letter.hits+letter.correctRejections;
+  var total=pos.total+letter.total;
+  return{pos:pos,letter:letter,accuracy:total?correct/total:0};
+}
+
+/* Adaptive rule: >=80% level up, <50% level down, clamp 1..5. */
+function adaptiveNextN(n,accuracy){
+  if(accuracy>=0.8)return Math.min(5,n+1);
+  if(accuracy<0.5)return Math.max(1,n-1);
+  return n;
+}
+
+/* Each letter maps to a fixed pitch (major-scale steps from C4) so the
+   auditory channel works without speech synthesis. */
+var LETTER_SEMITONES=[0,2,4,5,7,9,11,12];
+function letterToneFreq(letterIndex){
+  return 261.63*Math.pow(2,LETTER_SEMITONES[letterIndex]/12);
+}
+
+/* ================= history (localStorage) ================= */
+var HIST_KEY="dual-nback-history-v1";
+function loadHistory(){
+  try{
+    var raw=localStorage.getItem(HIST_KEY);
+    var arr=raw?JSON.parse(raw):[];
+    return Array.isArray(arr)?arr:[];
+  }catch(e){return[];}
+}
+function saveHistoryEntry(entry){
+  var hist=loadHistory();
+  hist.push(entry);
+  if(hist.length>200)hist=hist.slice(hist.length-200);
+  try{localStorage.setItem(HIST_KEY,JSON.stringify(hist));}catch(e){}
+  return hist;
+}
+
+/* ================= audio ================= */
+var audioCtx=null;
+function ensureAudio(){
+  try{
+    if(!audioCtx){
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC)return null;
+      audioCtx=new AC();
+    }
+    if(audioCtx.state==="suspended")audioCtx.resume();
+    return audioCtx;
+  }catch(e){return null;}
+}
+function playTone(freq,durMs){
+  var ctx=ensureAudio();if(!ctx)return false;
+  var t=ctx.currentTime;
+  var osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type="sine";osc.frequency.value=freq;
+  gain.gain.setValueAtTime(0.0001,t);
+  gain.gain.exponentialRampToValueAtTime(0.25,t+0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001,t+durMs/1000);
+  osc.connect(gain);gain.connect(ctx.destination);
+  osc.start(t);osc.stop(t+durMs/1000+0.05);
+  return true;
+}
+function speakLetter(letter){
+  try{
+    if(!("speechSynthesis" in window))return false;
+    window.speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(letter);
+    u.lang="en-US";u.rate=1.1;
+    window.speechSynthesis.speak(u);
+    return true;
+  }catch(e){return false;}
+}
+
+/* ================= UI / game loop ================= */
+var $=function(id){return document.getElementById(id);};
+var gridEl=$("grid"),cells=[];
+for(var gi=0;gi<9;gi++){
+  var c=document.createElement("div");
+  c.className="cell"+(gi===4?" center":"");
+  c.textContent=gi===4?"+":"●";
+  gridEl.appendChild(c);cells.push(c);
+}
+
+var game=null; /* {n,seq,responses,i,timer,interval,stimMs,mode,adaptive} */
+
+function showStimulus(idx){
+  cells.forEach(function(c){c.classList.remove("on");});
+  var stim=game.seq[idx];
+  cells[POSITIONS[stim.pos]].classList.add("on");
+  var mode=game.mode,letter=LETTERS[stim.letter];
+  var showLetter=(mode==="tone"||mode==="visual");
+  $("letterBox").firstChild.textContent=showLetter?letter:"♪";
+  $("letterHint").textContent=showLetter?"字母":"（聆聽音調）";
+  if(mode==="tone"||mode==="toneonly")playTone(letterToneFreq(stim.letter),450);
+  else if(mode==="speech"){
+    if(!speakLetter(letter)){ /* fallback: tone + show letter */
+      playTone(letterToneFreq(stim.letter),450);
+      $("letterBox").firstChild.textContent=letter;
+      $("liveMsg").textContent="此瀏覽器不支援語音合成，已改用音調＋顯示字母。";
+    }
+  }
+  $("btnPos").classList.remove("pressed","hit","fa");
+  $("btnLet").classList.remove("pressed","hit","fa");
+  var scored=game.seq.length-game.n;
+  $("trialInfo").textContent=idx<game.n
+    ?"熱身 "+(idx+1)+" / "+game.n+"（不計分）"
+    :"第 "+(idx-game.n+1)+" / "+scored+" 題";
+  $("progBar").style.width=(idx/game.seq.length*100)+"%";
+}
+function hideStimulus(){
+  cells.forEach(function(c){c.classList.remove("on");});
+  $("letterBox").firstChild.textContent="·";
+}
+function feedbackFor(idx){
+  /* brief outline feedback after the response window closes */
+  if(idx<game.n)return;
+  [["pos","btnPos"],["letter","btnLet"]].forEach(function(pair){
+    var target=isMatch(game.seq,idx,game.n,pair[0]);
+    var pressed=game.responses[idx][pair[0]];
+    var btn=$(pair[1]);
+    if(target&&pressed)btn.classList.add("hit");
+    else if(!target&&pressed)btn.classList.add("fa");
+  });
+}
+function step(){
+  if(!game)return;
+  var idx=game.i;
+  if(idx>=game.seq.length){finishGame();return;}
+  showStimulus(idx);
+  game.hideTimer=setTimeout(hideStimulus,game.stimMs);
+  game.timer=setTimeout(function(){
+    feedbackFor(idx);
+    game.i++;
+    step();
+  },game.interval);
+}
+function press(channel){
+  if(!game||game.i>=game.seq.length)return;
+  var r=game.responses[game.i];
+  if(r[channel])return; /* one press per trial per channel */
+  r[channel]=true;
+  $(channel==="pos"?"btnPos":"btnLet").classList.add("pressed");
+}
+function startGame(){
+  var n=parseInt($("selN").value,10);
+  var interval=parseInt($("selSpeed").value,10);
+  ensureAudio(); /* unlock audio within the user gesture */
+  game={
+    n:n,
+    seq:generateSequence(n,SCORED_TRIALS,Math.random),
+    responses:[],
+    i:0,
+    interval:interval,
+    stimMs:Math.min(600,interval*0.4),
+    mode:$("selAudio").value,
+    adaptive:$("chkAdaptive").checked,
+    timer:null,hideTimer:null
+  };
+  for(var i=0;i<game.seq.length;i++)game.responses.push({pos:false,letter:false});
+  $("curN").textContent=n;
+  $("setupCard").classList.add("hidden");
+  $("resultCard").classList.add("hidden");
+  $("gameCard").classList.remove("hidden");
+  $("liveMsg").textContent="";
+  step();
+}
+function stopGame(){
+  if(game){clearTimeout(game.timer);clearTimeout(game.hideTimer);}
+  game=null;
+  try{if("speechSynthesis" in window)window.speechSynthesis.cancel();}catch(e){}
+  $("gameCard").classList.add("hidden");
+  $("setupCard").classList.remove("hidden");
+}
+function pct(x){return Math.round(x*100)+"%";}
+function finishGame(){
+  var g=game;game=null;
+  $("progBar").style.width="100%";
+  hideStimulus();
+  var score=scoreSession(g.seq,g.n,g.responses);
+  var nextN=g.adaptive?adaptiveNextN(g.n,score.accuracy):g.n;
+  saveHistoryEntry({t:Date.now(),n:g.n,acc:score.accuracy,
+    posAcc:score.pos.accuracy,letAcc:score.letter.accuracy});
+  $("gameCard").classList.add("hidden");
+  $("setupCard").classList.remove("hidden");
+  $("resultCard").classList.remove("hidden");
+  $("rAcc").textContent=pct(score.accuracy);
+  $("rPosAcc").textContent=pct(score.pos.accuracy);
+  $("rLetAcc").textContent=pct(score.letter.accuracy);
+  $("rNextN").textContent=nextN+"-back";
+  $("rPosHit").textContent=score.pos.hits;$("rPosMiss").textContent=score.pos.misses;
+  $("rPosFa").textContent=score.pos.falseAlarms;$("rPosCr").textContent=score.pos.correctRejections;
+  $("rLetHit").textContent=score.letter.hits;$("rLetMiss").textContent=score.letter.misses;
+  $("rLetFa").textContent=score.letter.falseAlarms;$("rLetCr").textContent=score.letter.correctRejections;
+  $("rAdvice").textContent=!g.adaptive?"自適應已關閉，維持 "+g.n+"-back。"
+    :nextN>g.n?"正確率 ≥80%，下一回合升級為 "+nextN+"-back。"
+    :nextN<g.n?"正確率 <50%，下一回合降為 "+nextN+"-back，先穩住再說。"
+    :"維持 "+g.n+"-back，繼續練習。";
+  $("selN").value=String(nextN);
+  renderHistory();
+}
+
+/* ================= history chart ================= */
+function renderHistory(){
+  var hist=loadHistory();
+  var tbl=$("histTable");
+  while(tbl.rows.length>1)tbl.deleteRow(1);
+  hist.slice(-10).reverse().forEach(function(h){
+    var tr=tbl.insertRow();
+    var d=new Date(h.t);
+    tr.insertCell().textContent=d.toLocaleString("zh-Hant",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+    tr.insertCell().textContent=h.n+"-back";
+    tr.insertCell().textContent=pct(h.acc);
+    tr.insertCell().textContent=pct(h.posAcc);
+    tr.insertCell().textContent=pct(h.letAcc);
+  });
+  $("histSummary").textContent=hist.length
+    ?"共 "+hist.length+" 回合；最近一回合 "+hist[hist.length-1].n+"-back，正確率 "+pct(hist[hist.length-1].acc)+"。折線為正確率，柱為 n 值。"
+    :"尚無紀錄，完成一回合後會顯示在這裡。";
+  var cv=$("chart"),ctx=null;
+  try{ctx=cv.getContext("2d");}catch(e){}
+  if(!ctx)return;
+  var W=cv.width,H=cv.height,pad=34;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle="#2e3a52";ctx.fillStyle="#9aa7bd";ctx.font="12px sans-serif";
+  [0,0.5,0.8,1].forEach(function(v){
+    var y=H-pad-v*(H-pad*1.6);
+    ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(W-10,y);ctx.stroke();
+    ctx.fillText(Math.round(v*100)+"%",4,y+4);
+  });
+  if(!hist.length)return;
+  var data=hist.slice(-30);
+  var stepX=(W-pad-20)/Math.max(1,data.length-1||1);
+  /* n bars */
+  ctx.fillStyle="rgba(87,199,255,0.35)";
+  data.forEach(function(h,i){
+    var x=pad+10+i*stepX,bh=(h.n/5)*(H-pad*1.6);
+    ctx.fillRect(x-5,H-pad-bh,10,bh);
+  });
+  /* accuracy line */
+  ctx.strokeStyle="#ffb454";ctx.lineWidth=2;ctx.beginPath();
+  data.forEach(function(h,i){
+    var x=pad+10+i*stepX,y=H-pad-h.acc*(H-pad*1.6);
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+  ctx.fillStyle="#ffb454";
+  data.forEach(function(h,i){
+    var x=pad+10+i*stepX,y=H-pad-h.acc*(H-pad*1.6);
+    ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();
+  });
+}
+
+$("btnStart").addEventListener("click",startGame);
+$("btnAgain").addEventListener("click",startGame);
+$("btnStop").addEventListener("click",stopGame);
+$("btnPos").addEventListener("click",function(){press("pos");});
+$("btnLet").addEventListener("click",function(){press("letter");});
+$("btnClearHist").addEventListener("click",function(){
+  try{localStorage.removeItem(HIST_KEY);}catch(e){}
+  renderHistory();
+});
+document.addEventListener("keydown",function(e){
+  if(e.repeat)return;
+  var k=e.key.toLowerCase();
+  if(k==="a")press("pos");
+  else if(k==="l")press("letter");
+});
+renderHistory();
+
+window.__app={
+  LETTERS:LETTERS,POSITIONS:POSITIONS,TARGET_RATE:TARGET_RATE,
+  SCORED_TRIALS:SCORED_TRIALS,mulberry32:mulberry32,
+  generateSequence:generateSequence,isMatch:isMatch,
+  scoreChannel:scoreChannel,scoreSession:scoreSession,
+  adaptiveNextN:adaptiveNextN,letterToneFreq:letterToneFreq,
+  loadHistory:loadHistory,saveHistoryEntry:saveHistoryEntry
+};
+</script>
+</body>
+</html>
